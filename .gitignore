@@ -3,3 +3,4 @@ gateway/gateway.exe
 gateway/gateway-linux
 gateway/gateway.db
 gateway/__pycache__/
+gateway/gateway-darwin-*
