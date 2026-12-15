@@ -9,7 +9,7 @@ sulla stessa macchina.
 browser (LAN/WAN) --HTTP/HTTPS--> nginx (reverse proxy, TLS)
                                         |
                                         v
-                                 gateway.py  (auth + webgui statica + relay)
+                                 gateway.exe  (auth + webgui statica + relay)
                                         |
                                         v
                                  DCS_server.exe (127.0.0.1:8088 ...)
@@ -33,7 +33,9 @@ browser (LAN/WAN) --HTTP/HTTPS--> nginx (reverse proxy, TLS)
 
 ## Requisiti
 
-- **Python 3.8+** (solo libreria standard, nessuna dipendenza da installare)
+- **Nessun runtime da installare**: il gateway è un **singolo binario Go**
+  (`gateway.exe` per Windows, `gateway-linux` per Linux) con SQLite
+  incorporated (driver pure-Go, no CGO). Basta copiarlo ed eseguirlo.
 - **nginx portable** (zip di [nginx.org](https://nginx.org/download/) —
   su Windows si scompatta ed esegue, senza installazione)
 
@@ -41,7 +43,8 @@ browser (LAN/WAN) --HTTP/HTTPS--> nginx (reverse proxy, TLS)
 
 1. Copia questa cartella `gateway/` dove preferisci, sulla macchina del
    server DCS. Dentro devonoerci:
-   - `gateway.py`
+   - `gateway.exe` (Windows) o `gateway-linux` (Linux) — il binario; in
+     alternativa compila da `main.go` con `go build -ldflags "-s -w"`
    - `webgui/`  ← i file statici della WebGUI (index.html, js/, styles.css,
      images/, fonts/, lang/) — la cartella `WebGUI/` della repo rinominata `webgui`
    - `nginx/nginx.conf`
@@ -52,10 +55,11 @@ browser (LAN/WAN) --HTTP/HTTPS--> nginx (reverse proxy, TLS)
    HTTP/HTTPS).
 4. Avvia il gateway:
    ```
-   python gateway.py
+   gateway.exe
    ```
-   Al primo avvio crea `gateway.db` e l'utente **admin / admin**
-   → **cambia subito la password** da `http://127.0.0.1:8770/admin/users`.
+   Al primo avvio crea `gateway.db` (accanto all'eseguibile) e l'utente
+   **admin / admin** → **cambia subito la password** da
+   `http://127.0.0.1:8770/admin/users`.
 5. Avvia nginx dalla sua cartella: `nginx.exe` (Windows) oppure `./nginx`
    (Linux). Ricarica la config con `nginx.exe -s reload`.
 6. Apri nel browser: `http://<ip-macchina-dcs>:8080` → login → configura le
@@ -68,7 +72,7 @@ browser (LAN/WAN) --HTTP/HTTPS--> nginx (reverse proxy, TLS)
 |---|---|---|
 | nginx HTTP | 8080 | `nginx/nginx.conf` (`listen`) |
 | nginx HTTPS | 8443 | `nginx/nginx.conf` (blocco commentato) |
-| gateway.py | 8770 | `python gateway.py --port ...` |
+| gateway | 8770 | `gateway.exe --listen 127.0.0.1:PORT` |
 | DCS webgui | 8088 | `autoexec.cfg` (`webgui_port`) + pagina "DCS instances" |
 
 ## HTTPS (consigliato per la WAN)
@@ -97,7 +101,7 @@ cambio password, cancellazione). Il login ha throttle anti-brute-force
 
 ## Note di sicurezza
 
-- Tieni `gateway.py` in ascolto solo su `127.0.0.1` (default) e lascia che
+- Tieni `gateway.exe` in ascolto solo su `127.0.0.1` (default) e lascia che
   sia nginx a esporlo: è lui a fare da front-proxy.
 - Per la WAN usa HTTPS e/o restringi gli IP consentiti nel `nginx.conf`
   (`allow/deny`).
@@ -107,12 +111,29 @@ cambio password, cancellazione). Il login ha throttle anti-brute-force
 - `gateway.db` contiene utenti e sessioni: non condividerlo, fare backup
   se serve.
 
+## Compilazione (per chi preferisce builds proprie)
+
+Serve solo [Go](https://go.dev/dl/) (1.25+):
+
+```
+# Windows (da usare sulla macchina DCS Windows)
+go build -ldflags "-s -w" -o gateway.exe .
+
+# Linux
+GOOS=linux GOARCH=amd64 go build -ldflags "-s -w" -o gateway-linux .
+```
+
+Le dipendenze (`go-sqlite` pure-Go e `golang.org/x/crypto`) vengono
+scaricate automaticamente da `go mod tidy` e sono **staticamente linkate**:
+l'eseguibile risultante non ha bisogno di nulla, non serve Python, non
+serve il Visual C++ runtime, non serve CGO.
+
 ## Avvio come servizio (opzionale)
 
 - **Windows**: Task Scheduler → "Avvia all'avvio" con
-  `python C:\percorso\gateway\gateway.py`, oppure
-  [nssm](https://nssm.cc/) per trasformarlo in servizio.
+  `C:\percorso\gateway\gateway.exe`, oppure [nssm](https://nssm.cc/)
+  per trasformarlo in servizio.
 - **Linux**: unit systemd minima:
   ```
-  ExecStart=/usr/bin/python3 /opt/dcs-gateway/gateway.py
+  ExecStart=/opt/dcs-gateway/gateway-linux
   ```
