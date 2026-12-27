@@ -48,6 +48,26 @@ Do not copy files from an unknown or unverified source, and do not upload your D
 5. Start nginx from its directory: `nginx.exe` (Windows) or `./nginx` (Linux). Reload the configuration with `nginx.exe -s reload`.
 6. Open `http://<dcs-machine-ip>:8080` in your browser → log in → configure DCS instances under **DCS instances** (port = server's `webgui_port`, default 8088; see `autoexec.cfg`) → connect.
 
+## Logging configuration
+
+The gateway reads `gateway.json` next to the executable by default. The file is optional; if it is missing or invalid, the gateway uses `info`.
+
+```json
+{
+  "logLevel": "info"
+}
+```
+
+Available levels:
+
+- `off`: disable gateway log messages
+- `error`: show relay and connection errors
+- `warn`: show errors, warnings, and missing-instance diagnostics
+- `info` (default): show startup information and warnings
+- `debug`: show all diagnostics, including HTTP requests, relay destinations, instance selection, and bundle normalization
+
+To use another file, start the gateway with `gateway.exe --config /path/to/gateway.json`. Logs are written to the console/stderr. No cookies or encrypted payloads are logged.
+
 ## Reference ports
 
 | Component | Default port | Where to change it |

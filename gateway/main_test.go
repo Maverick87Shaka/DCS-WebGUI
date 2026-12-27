@@ -240,6 +240,38 @@ func TestMissingAssetsDoNotReturnHTML(t *testing.T) {
 	}
 }
 
+func TestGatewayLogLevelsAndConfig(t *testing.T) {
+	oldLevel := currentLogLevel
+	t.Cleanup(func() { currentLogLevel = oldLevel })
+	configPath := filepath.Join(t.TempDir(), "gateway.json")
+
+	loadGatewayConfig(configPath)
+	if currentLogLevel != logInfo {
+		t.Fatalf("missing config level = %d, want info", currentLogLevel)
+	}
+	if err := os.WriteFile(configPath, []byte(`{"logLevel":"debug"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loadGatewayConfig(configPath)
+	if currentLogLevel != logDebug {
+		t.Fatalf("debug config level = %d, want debug", currentLogLevel)
+	}
+	if err := os.WriteFile(configPath, []byte(`{"logLevel":"off"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loadGatewayConfig(configPath)
+	if currentLogLevel != logOff {
+		t.Fatalf("off config level = %d, want off", currentLogLevel)
+	}
+	if err := os.WriteFile(configPath, []byte(`not json`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loadGatewayConfig(configPath)
+	if currentLogLevel != logInfo {
+		t.Fatalf("invalid config level = %d, want info", currentLogLevel)
+	}
+}
+
 func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }

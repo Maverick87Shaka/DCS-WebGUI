@@ -9,6 +9,7 @@ WHAT THIS DIRECTORY CONTAINS
   webgui/                Empty placeholder: copy your local DCS WebGUI files here
   nginx/nginx.conf       Reverse-proxy configuration for nginx
   README.md              Complete documentation
+  gateway.json           Optional logging configuration (default: info)
 
 --- COPY THE DCS WEBGUI FILES FIRST -----------------------------------
 
@@ -75,6 +76,17 @@ WHAT THIS DIRECTORY CONTAINS
 
   The gateway works the same way as on Windows. Use the same
   nginx.conf with an nginx installation whose paths match your system.
+
+--- LOGGING -----------------------------------------------------------
+
+  The optional gateway.json file next to gateway.exe controls logging:
+
+    { "logLevel": "info" }
+
+  Levels: off, error, warn, info (default), debug.
+  Debug includes HTTP requests, relay destinations, instance selection,
+  and bundle normalization. Info shows startup messages and warnings.
+  Use: gateway.exe --config /path/to/gateway.json
 
 --- REFERENCE PORTS ---------------------------------------------------
 

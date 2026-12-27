@@ -24,6 +24,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -60,6 +61,61 @@ var (
 	hostRe     = regexp.MustCompile(`^[A-Za-z0-9.\-]+$`)
 	userRe     = regexp.MustCompile(`^[A-Za-z0-9_.\-]{3,32}$`)
 )
+
+// Log levels are ordered from most to least verbose. Info is the default because
+// it keeps startup messages visible without logging every WebGUI request.
+const (
+	logOff = iota
+	logError
+	logWarn
+	logInfo
+	logDebug
+)
+
+var currentLogLevel = logInfo
+
+type gatewayConfig struct {
+	LogLevel string `json:"logLevel"`
+}
+
+func loadGatewayConfig(path string) {
+	currentLogLevel = logInfo
+	contents, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	if err != nil {
+		log.Printf("[gateway] cannot read config %q: %v; using logLevel=info", path, err)
+		return
+	}
+	var config gatewayConfig
+	if err := json.Unmarshal(contents, &config); err != nil {
+		log.Printf("[gateway] invalid config %q: %v; using logLevel=info", path, err)
+		return
+	}
+	switch strings.ToLower(config.LogLevel) {
+	case "":
+		currentLogLevel = logInfo
+	case "off":
+		currentLogLevel = logOff
+	case "error":
+		currentLogLevel = logError
+	case "warn":
+		currentLogLevel = logWarn
+	case "info":
+		currentLogLevel = logInfo
+	case "debug":
+		currentLogLevel = logDebug
+	default:
+		log.Printf("[gateway] unknown logLevel %q in %q; using info", config.LogLevel, path)
+	}
+}
+
+func gatewayLog(level int, format string, args ...any) {
+	if currentLogLevel >= level {
+		log.Printf(format, args...)
+	}
+}
 
 // ---------------------------------------------------------------------------
 // database
@@ -288,10 +344,10 @@ func probeInstance(host string, port int) bool {
 
 func relayToDCS(inst Instance, method, path, contentType string, body []byte) (int, string, []byte) {
 	target := fmt.Sprintf("http://%s:%d%s", inst.Host, inst.Port, path)
-	log.Printf("[gateway] relay %s to instance %q at %s (path %s)", method, inst.Name, net.JoinHostPort(inst.Host, strconv.Itoa(inst.Port)), path)
+	gatewayLog(logDebug, "[gateway] relay %s to instance %q at %s (path %s)", method, inst.Name, net.JoinHostPort(inst.Host, strconv.Itoa(inst.Port)), path)
 	req, err := http.NewRequest(method, target, bytes.NewReader(body))
 	if err != nil {
-		log.Printf("[gateway] relay request creation failed for instance %q: %v", inst.Name, err)
+		gatewayLog(logError, "[gateway] relay request creation failed for instance %q: %v", inst.Name, err)
 		return 502, "application/json", []byte(`{"error":"relay_error"}`)
 	}
 	if contentType != "" {
@@ -301,11 +357,11 @@ func relayToDCS(inst Instance, method, path, contentType string, body []byte) (i
 	client := &http.Client{Timeout: 60 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		log.Printf("[gateway] relay failed for instance %q at %s: %v", inst.Name, net.JoinHostPort(inst.Host, strconv.Itoa(inst.Port)), err)
+		gatewayLog(logError, "[gateway] relay failed for instance %q at %s: %v", inst.Name, net.JoinHostPort(inst.Host, strconv.Itoa(inst.Port)), err)
 		return 502, "application/json",
 			[]byte(fmt.Sprintf(`{"error":"relay_error","detail":%q}`, err.Error()))
 	}
-	log.Printf("[gateway] relay response for instance %q: HTTP %d", inst.Name, resp.StatusCode)
+	gatewayLog(logDebug, "[gateway] relay response for instance %q: HTTP %d", inst.Name, resp.StatusCode)
 	defer resp.Body.Close()
 	payload, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	ct := resp.Header.Get("Content-Type")
@@ -463,7 +519,7 @@ type handler struct {
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	log.Printf("[gateway] request %s %s", r.Method, r.URL.RequestURI())
+	gatewayLog(logDebug, "[gateway] request %s %s", r.Method, r.URL.RequestURI())
 	switch r.Method {
 	case http.MethodGet:
 		h.get(w, r)
@@ -962,7 +1018,7 @@ func normalizeWebGUI(contents []byte) []byte {
 	for i, replacement := range replacements {
 		before := bytes.Clone(contents)
 		contents = bytes.Replace(contents, []byte(replacement.old), []byte(replacement.new), 1)
-		log.Printf("[gateway] WebGUI normalization replacement %d changed=%t", i+1, !bytes.Equal(before, contents))
+		gatewayLog(logDebug, "[gateway] WebGUI normalization replacement %d changed=%t", i+1, !bytes.Equal(before, contents))
 	}
 	return contents
 }
@@ -1089,17 +1145,17 @@ func (h *handler) resolveInstance(r *http.Request) *Instance {
 		}
 		for i := range instances {
 			if instances[i].Name == name {
-				log.Printf("[gateway] selected instance %q at %s", instances[i].Name, net.JoinHostPort(instances[i].Host, strconv.Itoa(instances[i].Port)))
+				gatewayLog(logDebug, "[gateway] selected instance %q at %s", instances[i].Name, net.JoinHostPort(instances[i].Host, strconv.Itoa(instances[i].Port)))
 				return &instances[i]
 			}
 		}
-		log.Printf("[gateway] instance selection failed: cookie %q did not match any configured instance", name)
+		gatewayLog(logWarn, "[gateway] instance selection failed: cookie %q did not match any configured instance", name)
 	}
 	if len(instances) == 1 {
-		log.Printf("[gateway] selected sole instance %q at %s", instances[0].Name, net.JoinHostPort(instances[0].Host, strconv.Itoa(instances[0].Port)))
+		gatewayLog(logDebug, "[gateway] selected sole instance %q at %s", instances[0].Name, net.JoinHostPort(instances[0].Host, strconv.Itoa(instances[0].Port)))
 		return &instances[0]
 	}
-	log.Printf("[gateway] no instance selected; %d instances configured", len(instances))
+	gatewayLog(logWarn, "[gateway] no instance selected; %d instances configured", len(instances))
 	return nil
 }
 
@@ -1134,10 +1190,15 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:8770", "bind address (keep localhost behind nginx)")
 	webgui := flag.String("webgui", "", "path to the static WebGUI folder (default: ./webgui next to the executable)")
 	dbPath := flag.String("db", "", "path to the SQLite database (default: gateway.db next to the executable)")
+	configPath := flag.String("config", "", "path to gateway.json (default: next to the executable)")
 	flag.Parse()
 
 	exe, _ := os.Executable()
 	exeDir := filepath.Dir(exe)
+	if *configPath == "" {
+		*configPath = filepath.Join(exeDir, "gateway.json")
+	}
+	loadGatewayConfig(*configPath)
 
 	if *dbPath == "" {
 		*dbPath = filepath.Join(exeDir, "gateway.db")
@@ -1153,7 +1214,7 @@ func main() {
 	if fi, err := os.Stat(filepath.Join(dir, "index.html")); err == nil && !fi.IsDir() {
 		webguiFS = os.DirFS(dir)
 	} else {
-		log.Printf("[gateway] WARNING: no webgui files found in %q", dir)
+		gatewayLog(logWarn, "[gateway] WARNING: no webgui files found in %q", dir)
 	}
 
 	h := &handler{webguiFS: webguiFS}
@@ -1163,8 +1224,8 @@ func main() {
 		ReadTimeout:  120 * time.Second,
 		WriteTimeout: 120 * time.Second,
 	}
-	log.Printf("[gateway] listening on http://%s", *listen)
-	log.Printf("[gateway] database: %s", *dbPath)
+	gatewayLog(logInfo, "[gateway] listening on http://%s", *listen)
+	gatewayLog(logInfo, "[gateway] database: %s", *dbPath)
 	if err := srv.ListenAndServe(); err != nil {
 		log.Fatal(err)
 	}
