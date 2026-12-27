@@ -63,6 +63,8 @@ WHAT THIS DIRECTORY CONTAINS
                than one DCS server on the same machine: add one entry
                for each server.
    - Return to the home page, select the instance, and use the WebGUI.
+   - The shared navigation bar provides Home, DCS instances, and Users.
+     With one instance, use the Start WebGUI link on the home page.
 
 4) HTTPS (recommended for WAN access)
    - See the commented block in nginx\nginx.conf: generate a

@@ -487,6 +487,12 @@ th{font-size:.75em;text-transform:uppercase;color:#8b95a1;text-align:left;
 td{padding:8px 6px;border-bottom:1px solid #232930;font-size:.9em}
 .row{display:flex;gap:10px}.row>*{flex:1}
 .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+.navbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid #2c333b}
+.navbar a,.navbar button.navlink{display:inline-block;padding:7px 12px;border-radius:6px;color:#9fb4c8;background:#252d36;text-decoration:none;font-size:.85em}
+.navbar a:hover,.navbar button.navlink:hover{background:#35424f;color:#e8ecf1}
+.navbar .spacer{flex:1}
+.navbar form{margin:0}
+.navbar button.navlink{width:auto;margin:0;padding:7px 12px;font-size:.85em}
 .badge{font-size:.7em;padding:3px 8px;border-radius:10px;background:#2c333b;color:#8b95a1}
 a{color:#6aa9e0}
 `
@@ -503,6 +509,29 @@ func renderPage(w http.ResponseWriter, body string) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
 	io.WriteString(w, pageWrap(body))
+}
+
+func navigationBar(user *User, active string) string {
+	link := func(path, label, key string) string {
+		class := ""
+		if active == key {
+			class = " style='background:#3a6fa5;color:#fff'"
+		}
+		return "<a href='" + path + "'" + class + ">" + label + "</a>"
+	}
+	var bar strings.Builder
+	bar.WriteString("<nav class='navbar' aria-label='Main navigation'>")
+	bar.WriteString(link("/", "Home", "home"))
+	if user != nil && user.Role == "admin" {
+		bar.WriteString(link("/admin/instances", "DCS instances", "instances"))
+		bar.WriteString(link("/admin/users", "Users", "users"))
+	}
+	bar.WriteString("<span class='spacer'></span>")
+	if user != nil {
+		bar.WriteString("<form method='POST' action='/logout'><button class='navlink danger' type='submit'>Logout (" + user.Username + ")</button></form>")
+	}
+	bar.WriteString("</nav>")
+	return bar.String()
 }
 
 func logoutForm(username string) string {
@@ -692,10 +721,6 @@ func (h *handler) handleIndex(w http.ResponseWriter, r *http.Request) {
 		redirect(w, h.setupRedirect(u))
 		return
 	}
-	if len(instances) == 1 {
-		redirect(w, "/encryptedRequest")
-		return
-	}
 	var btns strings.Builder
 	for _, inst := range instances {
 		btns.WriteString(fmt.Sprintf(
@@ -708,8 +733,12 @@ func (h *handler) handleIndex(w http.ResponseWriter, r *http.Request) {
 		body = "<div class='error'>No DCS instances configured yet.</div>" +
 			"<div style='margin-top:12px'><a href='/admin/instances'>Configure instances &rarr;</a></div>"
 	}
-	body = "<div class='card'><h1>DCS WebGUI Gateway</h1>" +
-		"<h2>Select a DCS instance</h2>" + body + logoutForm(u.Username) +
+	var startLink string
+	if len(instances) == 1 {
+		startLink = "<div style='margin-top:20px'><a href='/encryptedRequest'>Start WebGUI &rarr;</a></div>"
+	}
+	body = navigationBar(u, "home") + "<div class='card'><h1>DCS WebGUI Gateway</h1>" +
+		"<h2>Select a DCS instance</h2>" + body + startLink +
 		"</div><script>function connect(inst){" +
 		"document.cookie='dcs_inst='+encodeURIComponent(inst)+'; path=/; max-age=43200';" +
 		"window.location='/encryptedRequest';}</script>"
@@ -774,8 +803,8 @@ func (h *handler) usersTable(current *User) string {
 }
 
 func (h *handler) adminUsersPage(w http.ResponseWriter, u *User, message string) {
-	body := "<div class='card'><div class='topbar'><div><h1>DCS WebGUI Gateway</h1>" +
-		"<h2>User management</h2></div><a href='/admin/instances'>DCS instances &rarr;</a></div>" +
+	body := navigationBar(u, "users") + "<div class='card'><div class='topbar'><div><h1>DCS WebGUI Gateway</h1>" +
+		"<h2>User management</h2></div>" +
 		message +
 		"<table><tr><th>User</th><th>Role</th><th>State</th><th></th></tr>" +
 		h.usersTable(u) + "</table>" +
@@ -934,9 +963,8 @@ func (h *handler) instancesTable() string {
 }
 
 func (h *handler) adminInstancesPage(w http.ResponseWriter, u *User, message string) {
-	body := "<div class='card'><div class='topbar'><div><h1>DCS WebGUI Gateway</h1>" +
-		"<h2>DCS instances (webgui ports on this machine)</h2></div>" +
-		"<a href='/admin/users'>&larr; Users</a></div>" + message +
+	body := navigationBar(u, "instances") + "<div class='card'><div class='topbar'><div><h1>DCS WebGUI Gateway</h1>" +
+		"<h2>DCS instances (webgui ports on this machine)</h2></div>" + message +
 		"<table><tr><th>Name</th><th>Address</th><th>Status</th><th></th></tr>" +
 		h.instancesTable() + "</table>" +
 		"<h2 style='margin-top:28px'>Add instance</h2>" +

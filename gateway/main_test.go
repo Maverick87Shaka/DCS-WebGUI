@@ -240,6 +240,19 @@ func TestMissingAssetsDoNotReturnHTML(t *testing.T) {
 	}
 }
 
+func TestSharedNavigationAndStartWebGUI(t *testing.T) {
+	bar := navigationBar(&User{Username: "admin", Role: "admin"}, "home")
+	for _, want := range []string{"<nav class='navbar'", "href='/'", "href='/admin/instances'", "href='/admin/users'", "Logout (admin)"} {
+		if !strings.Contains(bar, want) {
+			t.Errorf("navigation bar does not contain %q: %s", want, bar)
+		}
+	}
+	operatorBar := navigationBar(&User{Username: "operator", Role: "operator"}, "home")
+	if strings.Contains(operatorBar, "/admin/") {
+		t.Errorf("operator navigation exposes admin links: %s", operatorBar)
+	}
+}
+
 func TestGatewayLogLevelsAndConfig(t *testing.T) {
 	oldLevel := currentLogLevel
 	t.Cleanup(func() { currentLogLevel = oldLevel })

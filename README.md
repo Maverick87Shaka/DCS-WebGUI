@@ -45,6 +45,28 @@ The gateway **never decrypts commands**: AES encryption remains end-to-end betwe
 
 Full instructions are in [`gateway/README.md`](gateway/README.md) and the release's `INSTALL.txt`.
 
+## Logging configuration
+
+The gateway reads an optional `gateway.json` file next to the executable. If the file is missing or invalid, it uses `info`.
+
+```json
+{
+  "logLevel": "info"
+}
+```
+
+Available levels:
+
+- `off`: disable gateway log messages
+- `error`: show relay and connection errors
+- `warn`: show errors, warnings, and missing-instance diagnostics
+- `info` (default): show startup information and warnings
+- `debug`: show HTTP requests, relay destinations, instance selection, and WebGUI bundle normalization
+
+To use another file, start the gateway with `gateway.exe --config /path/to/gateway.json`. Logs are written to the console/stderr. Cookies and encrypted payloads are not logged.
+
+The gateway pages share a **Home**, **DCS instances**, and **Users** navigation bar for administrators. The home page also provides a **Start WebGUI** link when an instance is available.
+
 ## Building from source
 
 Only [Go 1.25+](https://go.dev/dl/) is required:

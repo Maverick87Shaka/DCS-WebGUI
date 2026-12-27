@@ -48,6 +48,12 @@ Do not copy files from an unknown or unverified source, and do not upload your D
 5. Start nginx from its directory: `nginx.exe` (Windows) or `./nginx` (Linux). Reload the configuration with `nginx.exe -s reload`.
 6. Open `http://<dcs-machine-ip>:8080` in your browser → log in → configure DCS instances under **DCS instances** (port = server's `webgui_port`, default 8088; see `autoexec.cfg`) → connect.
 
+## Navigation
+
+Administrator pages share a navigation bar with **Home**, **DCS instances**, and **Users**. The home page lists configured DCS instances and provides a **Start WebGUI** link when one instance is available. Non-administrator users see only Home and Logout.
+
+The first-time setup redirects are preserved: an administrator with the default password and no instances is sent to **Users** to change the password, then to **DCS instances** to add servers.
+
 ## Logging configuration
 
 The gateway reads `gateway.json` next to the executable by default. The file is optional; if it is missing or invalid, the gateway uses `info`.
