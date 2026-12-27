@@ -1,0 +1,80 @@
+=====================================================================
+ DCS WebGUI Gateway v1.0.0 - Quick Start (Windows)
+=====================================================================
+
+WHAT THIS DIRECTORY CONTAINS
+  gateway.exe            The gateway (single binary, no dependencies)
+  gateway-linux          The same gateway for Linux
+  gateway-darwin-*       The same gateway for macOS (Intel / Apple Silicon)
+  webgui/                Static DCS WebGUI files (do not modify)
+  nginx/nginx.conf       Reverse-proxy configuration for nginx
+  README.md              Complete documentation
+
+--- WINDOWS -----------------------------------------------------------
+
+1) NGINX (reverse proxy and optional HTTPS)
+   - Download the portable zip:
+     https://nginx.org/download/nginx-1.31.11.zip
+   - Extract it to C:\nginx (this creates C:\nginx\nginx.exe)
+   - COPY nginx\nginx.conf FROM THIS DIRECTORY
+     OVER C:\nginx\conf\nginx.conf (overwrite it)
+   - The configuration is commented: the only settings you need to
+     change are the ports (HTTP 8080, HTTPS 8443) and, optionally,
+     the allowed IP addresses
+
+2) GATEWAY (authentication and relay to the DCS server)
+   - Copy this directory wherever you prefer, for example C:\dcs-gateway
+   - Start it: gateway.exe (double-click or run from a command prompt)
+   - On first startup it creates gateway.db and the admin/admin user:
+     open http://127.0.0.1:8770/admin/users and CHANGE THE PASSWORD
+     IMMEDIATELY
+
+3) START AND CONNECT
+   - Start nginx:
+       cd C:\nginx
+       start nginx
+     To reload the configuration:
+       nginx.exe -s reload
+   - Open this URL in your browser:
+       http://DCS-SERVER-IP:8080
+   - Log in -> in the top bar, select "DCS instances" -> add your
+     instance:
+       Name  = the name you want (for example, "Missions PC 1")
+       Host  = 127.0.0.1
+       Port  = the DCS server's webgui port (default 8088; change it
+               in autoexec.cfg with webgui_port). You can have more
+               than one DCS server on the same machine: add one entry
+               for each server.
+   - Return to the home page, select the instance, and use the WebGUI.
+
+4) HTTPS (recommended for WAN access)
+   - See the commented block in nginx\nginx.conf: generate a
+     certificate with OpenSSL (two commands are documented in the
+     file) and uncomment the "listen 8443 ssl" server block.
+
+--- LINUX -------------------------------------------------------------
+
+  chmod +x gateway-linux
+  ./gateway-linux
+
+  The gateway works the same way as on Windows. Use the same
+  nginx.conf with an nginx installation whose paths match your system.
+
+--- REFERENCE PORTS ---------------------------------------------------
+
+  nginx HTTP ......... 8080   (nginx.conf: listen)
+  nginx HTTPS ........ 8443   (nginx.conf: commented block)
+  gateway ............ 8770   (gateway.exe --listen 127.0.0.1:PORT)
+  DCS webgui ......... 8088   (autoexec.cfg: webgui_port + the
+                               gateway's "DCS instances" page)
+
+--- SECURITY ----------------------------------------------------------
+
+  - gateway.exe listens ONLY on 127.0.0.1: nginx exposes it on the
+    LAN/WAN.
+  - For WAN access, use HTTPS and/or allow/deny rules in nginx.conf.
+  - Login includes brute-force throttling (10 attempts / 5 minutes
+    per IP address).
+  - gateway.db contains users and sessions: do not share it.
+
+Support / issue reports: open an issue on the GitHub repository.

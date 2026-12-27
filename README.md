@@ -3,98 +3,87 @@
 [![Release](https://img.shields.io/github/v/release/Maverick87Shaka/DCS-WebGUI)](https://github.com/Maverick87Shaka/DCS-WebGUI/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**WebGUI per il Dedicated Server di DCS World Digital Combat Simulator**, con un **gateway autonomo** che la espone in LAN/WAN con autenticazione, gestione utenti e supporto a più istanze — il tutto senza installare nulla: due zip (nginx + gateway) e si parte.
+**Control panel for the DCS World Digital Combat Simulator dedicated server**, with an **autonomous gateway** that exposes it on LAN/WAN with authentication, user management, and multi-instance support — without installing any runtime: two zip archives (nginx + gateway), and you're ready to go.
 
-> 🇮🇹 La documentazione principale è in italiano; in fondo alla pagina trovi la [English summary](#english-summary).
+## Overview
 
----
+The [`WebGUI/`](WebGUI/) directory contains the static control panel for the **DCS World Dedicated Server** (missions, players, chat, log, start/stop/pause, and settings). It is a single-page application that can be opened locally, but it communicates with `DCS_server.exe` through **AES-128-CBC-encrypted** requests to `POST /encryptedRequest` (webgui port, default **8088**). The webgui built into `DCS_server.exe` **rejects requests that do not originate from localhost** (HTTP 422).
 
-## Cos'è
-
-La cartella [`WebGUI/`](WebGUI/) contiene la pagina di controllo statica per il **DCS World Dedicated Server** (missions, players, chat, log, start/stop/pause, settings). Di per sé è una SPA che si apre localmente, ma parla con `DCS_server.exe` tramite richieste **AES-128-CBC** verso `POST /encryptedRequest` (porta webgui, default **8088**) — e il webgui di `DCS_server.exe` **rifiuta le richieste che non arrivano da localhost** (HTTP 422).
-
-Questo repository risolve il problema con la cartella [`gateway/`](gateway/): un piccolo programa che gira **sulla stessa macchina del server DCS** e fa da ponte autenticato tra il browser (LAN/WAN) e il server.
+The [`gateway/`](gateway/) directory solves this problem with a small program that runs **on the same machine as the DCS server** and acts as an authenticated bridge between the browser (LAN/WAN) and the server.
 
 ```
-browser (LAN/WAN) ──HTTP/HTTPS──▶  nginx (reverse proxy, TLS)
-                                         │
-                                         ▼
-                                  gateway  (login + utenti SQLite + relay)
-                                         │
-                                         ▼
+browser (LAN/WAN) --HTTP/HTTPS--> nginx (reverse proxy, TLS)
+                                         |
+                                         v
+                                  gateway  (login + SQLite users + relay)
+                                         |
+                                         v
                                   DCS_server.exe  127.0.0.1:8088 ...
 ```
 
-Il gateway **non decifra mai** i comandi: la cifratura AES resta end-to-end tra la pagina WebGUI e `DCS_server.exe`. Il gateway si limita ad autenticare l'utente e a relayare il payload cifrato.
+The gateway **never decrypts commands**: AES encryption remains end-to-end between the WebGUI page and `DCS_server.exe`. The gateway only authenticates the user and relays the encrypted payload.
 
-## Funzionalità
+## Features
 
-- 🔐 **Autenticazione** con login, sessioni e utenti salvati in **SQLite** (password PBKDF2-SHA256), throttle anti-brute-force
-- 👥 **Gestione utenti** via web (creazione, disable/enable, cancellazione, ruoli `admin` / `operator` / `viewer`)
-- 🖥 **Supporto a più istanze DCS** sulla stessa macchina: ogni server ha nome + host + porta webgui configurabili dalla pagina di configurazione, con selettore all'ingresso
-- 🌐 **Esposizione LAN/WAN** tramite nginx portable (zip ufficiale, zero installazione), con blocco HTTPS pronto (certificato self-signed in 2 comandi)
-- 📦 **Nessuna dipendenza da installare**: il gateway è un **singolo binario** (Go, SQLite incorporato, no runtime, no DLL) — Windows, Linux e macOS
-- 🕶 **WebGUI ufficiale intatta**: i file statici non vengono modificati, il gateway li serve così come sono
+- 🔐 **Authentication** with login, sessions, and users stored in **SQLite** (PBKDF2-SHA256 password hashes), plus brute-force throttling
+- 👥 **Web-based user management** (create, disable/enable, delete, and `admin` / `operator` / `viewer` roles)
+- 🖥 **Multiple DCS instances on the same machine**: each server has a name, host, and webgui port configured from the administration page, with an instance picker when signing in
+- 🌐 **LAN/WAN exposure** through portable nginx (official zip, no installation), with a ready-to-use HTTPS block (self-signed certificate in two commands)
+- 📦 **No runtime dependencies**: the gateway is a **single binary** (Go, embedded SQLite, no runtime or DLLs) for Windows, Linux, and macOS
+- 🕶 **Original WebGUI left intact**: static files are not modified; the gateway serves them as provided
 
-## Installazione (versione pronta)
+## Quick installation (release package)
 
-1. Scarica l'ultima release: **[DCS-WebGUI-Gateway-v1.0.0-windows.zip](https://github.com/Maverick87Shaka/DCS-WebGUI/releases/latest)** e estraila (es. `C:\dcs-gateway`)
-2. Scarica la zip portable di nginx (<https://nginx.org/download/nginx-1.31.11.zip>), estraila in `C:\nginx` e **sovrascrivi** `C:\nginx\conf\nginx.conf` con `nginx\nginx.conf` della release (il file è commentato: indica le uniche cose da cambiare, porte HTTP/HTTPS)
-3. Avvia il gateway: doppio click su `gateway.exe` (o da prompt: `gateway.exe`)
-4. Apri `http://127.0.0.1:8770/admin/users` e **cambia la password** dell'utente iniziale `admin / admin`
-5. Avvia nginx (`cd C:\nginx` → `start nginx`) e apri `http://<ip-del-server-DCS>:8080`
-6. Login → **DCS instances** → aggiungi la tua istanza (Host `127.0.0.1`, Port = `webgui_port` del server, default 8088) → torna alla home, seleziona l'istanza e controlla il server
+1. Download the latest release: **[DCS-WebGUI-Gateway-v1.0.0-windows.zip](https://github.com/Maverick87Shaka/DCS-WebGUI/releases/latest)** and extract it (for example, to `C:\dcs-gateway`).
+2. Download portable nginx: <https://nginx.org/download/nginx-1.31.11.zip>, extract it to `C:\nginx`, and **overwrite** `C:\nginx\conf\nginx.conf` with the release's `nginx\nginx.conf`. The file is commented: it identifies the settings you need to change (HTTP/HTTPS ports).
+3. Start the gateway: double-click `gateway.exe` (or run `gateway.exe` from a command prompt).
+4. Open `http://127.0.0.1:8770/admin/users` and **change the initial `admin / admin` password**.
+5. Start nginx (`cd C:\nginx` → `start nginx`) and open `http://<dcs-server-ip>:8080`.
+6. Log in → **DCS instances** → add your instance (Host `127.0.0.1`, Port = the server's `webgui_port`, default 8088) → return to the home page, select the instance, and control the server.
 
-Dettagli completi in [`gateway/README.md`](gateway/README.md) e nell'`INSTALL.txt` della release.
+Full instructions are in [`gateway/README.md`](gateway/README.md) and the release's `INSTALL.txt`.
 
-## Compilatione dal sorgente
+## Building from source
 
-Serve solo [Go 1.25+](https://go.dev/dl/):
+Only [Go 1.25+](https://go.dev/dl/) is required:
 
 ```bash
 cd gateway
 go mod tidy
-go build -ldflags "-s -w" -o gateway.exe .        # Windows
-GOOS=linux GOARCH=amd64 go build -ldflags "-s -w" -o gateway-linux .   # Linux
+go build -ldflags "-s -w" -o gateway.exe .                      # Windows
+GOOS=linux GOARCH=amd64 go build -ldflags "-s -w" -o gateway-linux .  # Linux
 ```
 
-Le dipendenze (`glebarez/go-sqlite` pure-Go, `golang.org/x/crypto`) sono staticamente linkate: l'eseguibile risultante è autonomo.
+Dependencies (`glebarez/go-sqlite`, a pure-Go driver, and `golang.org/x/crypto`) are statically linked, producing a self-contained executable.
 
-## Struttura del repository
+## Repository layout
 
 ```
-├── WebGUI/              pagina statica originale (index.html, js/app.js, styles.css, ...)
+├── WebGUI/                  original static panel (index.html, js/app.js, styles.css, ...)
 ├── gateway/
-│   ├── main.go          sorgente del gateway (Go, ~900 righe, una pagina)
-│   ├── go.mod, go.sum
-│   ├── webgui/          copia della WebGUI servita dal gateway
-│   ├── nginx/nginx.conf config reverse proxy commentata (HTTP pronta, HTTPS opzionale)
-│   └── README.md        documentazione completa del gateway
-└── README.md            questo file
+│   ├── main.go              gateway source (Go)
+│   ├── go.mod, go.sum       Go module metadata
+│   ├── webgui/              copy of the WebGUI served by the gateway
+│   ├── nginx/nginx.conf     commented reverse-proxy configuration (HTTP ready, optional HTTPS)
+│   └── README.md            complete gateway documentation
+├── LICENSE                  MIT license
+└── README.md                this file
 ```
 
-## Note di sicurezza
+## Security notes
 
-- Il gateway ascolta **solo su `127.0.0.1`**: è nginx a esporlo in LAN/WAN. Non aprire la porta 8770 sul router.
-- Per l'accesso da WAN usa **HTTPS** (blocco già pronto nel `nginx.conf`) e/o restringi gli IP con `allow/deny`.
-- La cifratura dei comandi DCS usa una chiave pubblica (embedded nella WebGUI stessa): non è un segreto — la sicurezza reale è il **login del gateway**.
-- `gateway.db` (utenti e sessioni) viene creato accanto all'eseguibile al primo avvio: non condividerlo.
+- The gateway listens **only on `127.0.0.1`**: nginx exposes it on the LAN/WAN. Do not open port 8770 on the router.
+- For WAN access use **HTTPS** (the block is already prepared in `nginx.conf`) and/or restrict IP addresses with `allow`/`deny`.
+- DCS command encryption uses a public key embedded in the WebGUI itself: it is not a secret. The actual security boundary is the **gateway login**.
+- `gateway.db` (users and sessions) is created next to the executable on first start: do not share it.
 
-## Roadmap (idee)
+## Roadmap (ideas)
 
-- [ ] GitHub Action per compilare e allegare i binari a ogni tag
-- [ ] Ruolo `viewer` con relay in sola lettura
-- [ ] Log degli accessi/amminstrazioni nel gateway
-- [ ] Notifiche (es. Telegram/Discord) per start/stop del server
+- [ ] GitHub Action to compile and attach binaries to each release tag
+- [ ] `viewer` role with read-only relay access
+- [ ] Administrative/access logging in the gateway
+- [ ] Notifications (for example, Telegram/Discord) for server start/stop events
 
-## English summary
+## License
 
-**DCS-WebGUI** is the static control panel for the DCS World Dedicated Server plus an **autonomous gateway** that exposes it on LAN/WAN with authentication, SQLite-backed user management, and multi-instance support — no installation needed: two zips (portable nginx + a single self-contained Go binary) and you're done.
-
-The gateway runs **on the same machine as `DCS_server.exe`** (whose built-in webgui only accepts localhost requests), authenticates browsers via login/session cookies, and relays the AES-encrypted control payloads **end-to-end without ever decrypting them**. Each DCS server instance gets a name + host + webgui port configured from the web admin page; multiple instances on one machine are supported with an instance picker at login.
-
-Download the latest release zip (contains `gateway.exe` for Windows plus Linux/macOS binaries, the static WebGUI files, and a commented nginx reverse-proxy config with optional HTTPS), follow `INSTALL.txt`, and you're live. Full docs in [`gateway/README.md`](gateway/README.md).
-
-## Licenza
-
-MIT — vedi [LICENSE](LICENSE). La WebGUI originale è opera di Eagle Dynamics; i file statici in `WebGUI/` sono distribuiti come forniti.
+MIT — see [LICENSE](LICENSE). The original WebGUI is the work of Eagle Dynamics; static files in `WebGUI/` are distributed as provided.
