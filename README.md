@@ -1,6 +1,6 @@
 # DCS-WebGUI
 
-[![Release](https://img.shields.io/github/v/release/Maverick87Shaka/DCS-WebGUI)](https://github.com/Maverick87Shaka/DCS-WebGUI/releases/latest)
+[![Release v1.0.0](https://img.shields.io/badge/release-v1.0.0-blue.svg)](https://github.com/Maverick87Shaka/DCS-WebGUI/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **Control panel for the DCS World Digital Combat Simulator dedicated server**, with an **autonomous gateway** that exposes it on LAN/WAN with authentication, user management, and multi-instance support — without installing any runtime: two zip archives (nginx + gateway), and you're ready to go.
