@@ -1,9 +1,10 @@
 // DCS WebGUI Gateway - single-binary version (Go, no runtime dependencies).
 //
 // browser (LAN/WAN) --HTTP(S)--> nginx --127.0.0.1:8770--> gateway.exe
-//                                                              |
-//                                                              v
-//                                              DCS_server.exe (127.0.0.1:8088)
+//
+//	                |
+//	                v
+//	DCS_server.exe (127.0.0.1:8088)
 //
 // Features:
 //   - login / sessions / user management (SQLite via glebarez/go-sqlite,
@@ -33,6 +34,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -468,6 +470,11 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) get(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("ACTION") == "GetJSONData" &&
+		(r.URL.Path == "/encryptedRequest" || r.URL.Path == "/webgui/index.html") {
+		h.handleGetJSONData(w, r)
+		return
+	}
 	switch r.URL.Path {
 	case "/", "":
 		h.handleIndex(w, r)
@@ -481,6 +488,8 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 		h.handleAdminInstances(w, r)
 	case "/api/instances":
 		h.handleAPIInstances(w, r)
+	case "/encryptedRequest":
+		h.serveWebGUI(w, r)
 	case "/screenshots/":
 		h.handleRelay(w, r, http.MethodGet)
 	default:
@@ -546,7 +555,7 @@ func (h *handler) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := createSession(u.ID)
-	redirect(w, "/webgui/index.html",
+	redirect(w, "/encryptedRequest",
 		"Set-Cookie", fmt.Sprintf("%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=%d",
 			sessionCookie, token, int(sessionTTL.Seconds())))
 }
@@ -556,7 +565,7 @@ func (h *handler) redirectAfterLogin(w http.ResponseWriter, r *http.Request) {
 		redirect(w, "/")
 		return
 	}
-	redirect(w, "/webgui/index.html")
+	redirect(w, "/encryptedRequest")
 }
 
 func (h *handler) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -576,7 +585,7 @@ func (h *handler) handleIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	instances := listInstances()
 	if len(instances) <= 1 {
-		redirect(w, "/webgui/index.html")
+		redirect(w, "/encryptedRequest")
 		return
 	}
 	var btns strings.Builder
@@ -595,7 +604,7 @@ func (h *handler) handleIndex(w http.ResponseWriter, r *http.Request) {
 		"<h2>Select a DCS instance</h2>" + body + logoutForm(u.Username) +
 		"</div><script>function connect(inst){" +
 		"document.cookie='dcs_inst='+encodeURIComponent(inst)+'; path=/; max-age=43200';" +
-		"window.location='/webgui/index.html';}</script>"
+		"window.location='/encryptedRequest';}</script>"
 	renderPage(w, body)
 }
 
@@ -867,36 +876,112 @@ func (h *handler) handleAdminDeleteInstance(w http.ResponseWriter, r *http.Reque
 	redirect(w, "/admin/instances")
 }
 
+// -- WebGUI compatibility -------------------------------------------------------------
+
+// The bundled WebGUI is designed for a relay URL rather than a static page URL.
+// Normalize only the response served by the gateway; the original files remain untouched.
+func normalizeWebGUI(contents []byte) []byte {
+	replacements := []struct{ old, new string }{
+		{
+			`Gd=window.location.protocol+"//"+window.location.host+window.location.pathname+window.location.search`,
+			`Gd=window.location.protocol+"//"+window.location.host+"/encryptedRequest"`,
+		},
+		{
+			`url:Gd+"&ACTION=GetJSONData"`,
+			`url:Gd+"?ACTION=GetJSONData"`,
+		},
+		{
+			`r.store.commit("server/setDynamicUrl",{address:Gd,port:null})`,
+			`r.store.commit("server/setDynamicUrl",{address:window.location.protocol+"//"+window.location.host+"/encryptedRequest",port:null})`,
+		},
+		{
+			`e.url.includes("127.0.0.1")||e.url.includes("localhost")?(e.mode="cors",e.credentials="omit"):(e.mode="same-origin",e.credentials="include")`,
+			`e.mode="same-origin",e.credentials="include"`,
+		},
+		{
+			`r.store.state.server.dynamicUrl.includes("encryptedRequest")?(e.url=r.store.state.server.dynamicUrl.replace("encryptedRequest","screenshots/"+e.key),e.mode="cors",e.credentials="omit"):(e.url=r.store.state.server.dynamicUrl+"/screenshots/"+e.key,e.mode="same-origin",e.credentials="include")`,
+			`e.url=r.store.state.server.dynamicUrl.replace("encryptedRequest","screenshots/"+e.key),e.mode="same-origin",e.credentials="include"`,
+		},
+	}
+	for _, replacement := range replacements {
+		contents = bytes.Replace(contents, []byte(replacement.old), []byte(replacement.new), 1)
+	}
+	return contents
+}
+
+// -- WebGUI discovery ------------------------------------------------------------------
+
+func (h *handler) handleGetJSONData(w http.ResponseWriter, r *http.Request) {
+	if currentUser(r) == nil {
+		sendJSON(w, http.StatusUnauthorized, `{"error":"unauthorized"}`)
+		return
+	}
+	if h.resolveInstance(r) == nil {
+		sendJSON(w, http.StatusBadRequest, `{"error":"instance_required","detail":"select a DCS instance before opening the WebGUI"}`)
+		return
+	}
+	sendJSON(w, http.StatusOK, `{"address":"gateway","webPort":null,"webKey":"DigitalCombatSimulator.com"}`)
+}
+
 // -- static files ---------------------------------------------------------------------
+
+func (h *handler) serveWebGUI(w http.ResponseWriter, r *http.Request) {
+	if currentUser(r) == nil {
+		redirect(w, "/login")
+		return
+	}
+	if h.resolveInstance(r) == nil {
+		redirect(w, "/")
+		return
+	}
+	r.URL.Path = "/webgui/index.html"
+	h.serveStatic(w, r)
+}
+
+// fs.FS paths always use slashes, including on Windows. Using filepath.Clean
+// here would open "js\\app.js" through DirFS and incorrectly trigger the SPA fallback.
+func staticAssetName(requestPath string) string {
+	name := strings.TrimPrefix(requestPath, "/webgui")
+	name = strings.TrimPrefix(name, "/")
+	if name == "" {
+		return "index.html"
+	}
+	name = path.Clean("/" + name)[1:]
+	if name == ".." || strings.HasPrefix(name, "../") {
+		return ""
+	}
+	return name
+}
 
 func (h *handler) serveStatic(w http.ResponseWriter, r *http.Request) {
 	if h.webguiFS == nil {
 		sendJSON(w, 404, `{"error":"webgui files not found","detail":"put the WebGUI files in ./webgui next to the gateway executable"}`)
 		return
 	}
-	path := r.URL.Path
-	if strings.HasPrefix(path, "/webgui/") {
-		path = strings.TrimPrefix(path, "/webgui")
-	}
-	path = strings.TrimPrefix(path, "/")
-	if path == "" {
-		path = "index.html"
-	}
-	clean := filepath.Clean("/" + path)[1:]
-	if clean == ".." || strings.HasPrefix(clean, "../") {
+	name := staticAssetName(r.URL.Path)
+	if name == "" {
 		sendJSON(w, 403, `{"error":"forbidden"}`)
 		return
 	}
-	f, err := h.webguiFS.Open(clean)
+	f, err := h.webguiFS.Open(name)
 	if err != nil {
-		f, err = h.webguiFS.Open("index.html") // SPA fallback
-		if err != nil {
-			sendJSON(w, 404, `{"error":"webgui files not found"}`)
-			return
-		}
+		// Vue Router uses hash mode, so missing assets must not fall back to HTML.
+		sendJSON(w, 404, fmt.Sprintf(`{"error":"webgui file not found","path":%q}`, name))
+		return
 	}
 	defer f.Close()
-	ctype := mimeByExt(strings.ToLower(filepath.Ext(clean)))
+	if name == "index.html" || name == "js/app.js" {
+		contents, err := io.ReadAll(f)
+		if err != nil {
+			sendJSON(w, 500, `{"error":"cannot read WebGUI file"}`)
+			return
+		}
+		contents = normalizeWebGUI(contents)
+		w.Header().Set("Content-Type", mimeByExt(path.Ext(name)))
+		w.Write(contents)
+		return
+	}
+	ctype := mimeByExt(strings.ToLower(path.Ext(name)))
 	w.Header().Set("Content-Type", ctype)
 	if strings.HasPrefix(ctype, "image/") || strings.HasPrefix(ctype, "font/") ||
 		strings.HasPrefix(ctype, "text/css") || strings.HasPrefix(ctype, "application/javascript") {

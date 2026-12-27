@@ -1,0 +1,154 @@
+package main
+
+import (
+	"database/sql"
+	"encoding/json"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+func TestServeStaticServesRequestedAssetsWithoutFallback(t *testing.T) {
+	webgui := fstest.MapFS{
+		"index.html":       {Data: []byte("<!DOCTYPE html><html><body>WebGUI</body></html>")},
+		"js/app.js":        {Data: []byte("window.webguiLoaded = true;")},
+		"styles.css":       {Data: []byte("body { color: white; }")},
+		"js/nested/app.js": {Data: []byte("window.nestedLoaded = true;")},
+	}
+	h := &handler{webguiFS: webgui}
+
+	for _, tt := range []struct {
+		requestPath string
+		wantBody    string
+		wantType    string
+	}{
+		{requestPath: "/js/app.js", wantBody: "window.webguiLoaded = true;", wantType: "application/javascript; charset=utf-8"},
+		{requestPath: "/webgui/js/app.js", wantBody: "window.webguiLoaded = true;", wantType: "application/javascript; charset=utf-8"},
+		{requestPath: "/styles.css", wantBody: "body { color: white; }", wantType: "text/css; charset=utf-8"},
+		{requestPath: "/js/nested/app.js", wantBody: "window.nestedLoaded = true;", wantType: "application/javascript; charset=utf-8"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, tt.requestPath, nil)
+		res := httptest.NewRecorder()
+		h.serveStatic(res, req)
+		if res.Code != http.StatusOK || res.Body.String() != tt.wantBody || res.Header().Get("Content-Type") != tt.wantType {
+			t.Errorf("%s: status=%d body=%q type=%q", tt.requestPath, res.Code, res.Body.String(), res.Header().Get("Content-Type"))
+		}
+	}
+}
+
+func TestNormalizeWebGUIUsesRelayURLAndValidDiscoveryQuery(t *testing.T) {
+	original := []byte(`Gd=window.location.protocol+"//"+window.location.host+window.location.pathname+window.location.search; url:Gd+"&ACTION=GetJSONData"; r.store.commit("server/setDynamicUrl",{address:Gd,port:null})`)
+	normalized := string(normalizeWebGUI(original))
+	for _, want := range []string{
+		`Gd=window.location.protocol+"//"+window.location.host+"/encryptedRequest"`,
+		`url:Gd+"?ACTION=GetJSONData"`,
+		`address:window.location.protocol+"//"+window.location.host+"/encryptedRequest"`,
+	} {
+		if !strings.Contains(normalized, want) {
+			t.Errorf("normalized bundle does not contain %q", want)
+		}
+	}
+	if strings.Contains(normalized, `url:Gd+"&ACTION=GetJSONData"`) {
+		t.Error("discovery URL was not normalized")
+	}
+}
+
+func TestNormalizeWebGUIIncludesGatewayCredentials(t *testing.T) {
+	original := []byte(`e.url.includes("127.0.0.1")||e.url.includes("localhost")?(e.mode="cors",e.credentials="omit"):(e.mode="same-origin",e.credentials="include")`)
+	normalized := string(normalizeWebGUI(original))
+	if strings.Contains(normalized, `credentials="omit"`) || strings.Contains(normalized, `e.url.includes("127.0.0.1")`) {
+		t.Errorf("loopback credential branch was not normalized: %s", normalized)
+	}
+	if !strings.Contains(normalized, `e.mode="same-origin",e.credentials="include"`) {
+		t.Errorf("same-origin credentials were not preserved: %s", normalized)
+	}
+}
+
+func TestGetJSONDataAcceptsBundledWebGUIURL(t *testing.T) {
+	oldDB := db
+	t.Cleanup(func() { db = oldDB })
+	var err error
+	db, err = sqlOpenForTest(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := addInstance("Test server", "127.0.0.1", 8088); err != nil {
+		t.Fatal(err)
+	}
+	db.Exec("INSERT INTO users (id, username, password_hash, role, disabled, created_at) VALUES (1, 'test', 'unused', 'admin', 0, 'now')")
+	token := createSession(1)
+	h := &handler{}
+	req := httptest.NewRequest(http.MethodGet, "/encryptedRequest?ACTION=GetJSONData", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
+	res := httptest.NewRecorder()
+	h.get(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body: %s", res.Code, http.StatusOK, res.Body.String())
+	}
+	var payload struct {
+		Address string `json:"address"`
+		WebPort *int   `json:"webPort"`
+		WebKey  string `json:"webKey"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("response is not JSON: %v; body: %s", err, res.Body.String())
+	}
+	if payload.Address != "gateway" || payload.WebPort != nil || payload.WebKey == "" {
+		t.Errorf("unexpected discovery payload: %+v", payload)
+	}
+}
+
+func TestMissingAssetsDoNotReturnHTML(t *testing.T) {
+	webgui := fstest.MapFS{"index.html": {Data: []byte("<!DOCTYPE html><html></html>")}}
+	h := &handler{webguiFS: fs.FS(webgui)}
+	for _, requestPath := range []string{"/js/app.js", "/webgui/js/app.js", "/en/settings.js"} {
+		res := httptest.NewRecorder()
+		h.serveStatic(res, httptest.NewRequest(http.MethodGet, requestPath, nil))
+		if res.Code != http.StatusNotFound || res.Header().Get("Content-Type") == "text/html; charset=utf-8" {
+			t.Errorf("%s: status=%d type=%q", requestPath, res.Code, res.Header().Get("Content-Type"))
+		}
+	}
+}
+
+func TestMain(m *testing.M) {
+	os.Exit(m.Run())
+}
+
+func sqlOpenForTest(t *testing.T) (*sql.DB, error) {
+	t.Helper()
+	database, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "gateway.db"))
+	if err != nil {
+		return nil, err
+	}
+	database.SetMaxOpenConns(1)
+	if _, err := database.Exec(`
+		CREATE TABLE users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			username TEXT UNIQUE NOT NULL,
+			password_hash TEXT NOT NULL,
+			role TEXT NOT NULL DEFAULT 'operator',
+			disabled INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL
+		);
+		CREATE TABLE sessions (
+			token_hash TEXT PRIMARY KEY,
+			user_id INTEGER NOT NULL,
+			expires_at REAL NOT NULL
+		);
+		CREATE TABLE instances (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT UNIQUE NOT NULL,
+			host TEXT NOT NULL DEFAULT '127.0.0.1',
+			port INTEGER NOT NULL,
+			created_at TEXT NOT NULL
+		);`); err != nil {
+		database.Close()
+		return nil, err
+	}
+	return database, nil
+}
