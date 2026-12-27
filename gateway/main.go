@@ -463,6 +463,7 @@ type handler struct {
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	log.Printf("[gateway] request %s %s", r.Method, r.URL.RequestURI())
 	switch r.Method {
 	case http.MethodGet:
 		h.get(w, r)
@@ -887,12 +888,12 @@ func (h *handler) handleAdminDeleteInstance(w http.ResponseWriter, r *http.Reque
 func normalizeWebGUI(contents []byte) []byte {
 	replacements := []struct{ old, new string }{
 		{
-			`Gd=window.location.protocol+"//"+window.location.host+window.location.pathname+window.location.search`,
-			`Gd=window.location.protocol+"//"+window.location.host+"/encryptedRequest"`,
-		},
-		{
 			`url:Gd+"&ACTION=GetJSONData"`,
 			`url:Gd+"?ACTION=GetJSONData"`,
+		},
+		{
+			`Gd=window.location.protocol+"//"+window.location.host+window.location.pathname+window.location.search`,
+			`Gd=window.location.protocol+"//"+window.location.host+"/encryptedRequest"`,
 		},
 		{
 			`r.store.commit("server/setDynamicUrl",{address:Gd,port:null})`,
@@ -907,8 +908,10 @@ func normalizeWebGUI(contents []byte) []byte {
 			`e.url=r.store.state.server.dynamicUrl.replace("encryptedRequest","screenshots/"+e.key),e.mode="same-origin",e.credentials="include"`,
 		},
 	}
-	for _, replacement := range replacements {
+	for i, replacement := range replacements {
+		before := bytes.Clone(contents)
 		contents = bytes.Replace(contents, []byte(replacement.old), []byte(replacement.new), 1)
+		log.Printf("[gateway] WebGUI normalization replacement %d changed=%t", i+1, !bytes.Equal(before, contents))
 	}
 	return contents
 }
@@ -974,7 +977,7 @@ func (h *handler) serveStatic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
-	if name == "index.html" || name == "js/app.js" {
+	if name == "js/app.js" {
 		contents, err := io.ReadAll(f)
 		if err != nil {
 			sendJSON(w, 500, `{"error":"cannot read WebGUI file"}`)
