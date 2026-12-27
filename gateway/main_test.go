@@ -253,6 +253,59 @@ func TestSharedNavigationAndStartWebGUI(t *testing.T) {
 	}
 }
 
+func TestAdminPagesCloseTopbarAndWrapTables(t *testing.T) {
+	users := adminUsersPageForTest(t)
+	if !strings.Contains(users, "</div></div>") {
+		t.Errorf("user page topbar is not closed: %s", users)
+	}
+	if !strings.Contains(users, "class='table-wrap'") {
+		t.Errorf("user page table is not wrapped: %s", users)
+	}
+	instances := adminInstancesPageForTest(t)
+	if !strings.Contains(instances, "</div></div>") {
+		t.Errorf("instance page topbar is not closed: %s", instances)
+	}
+	if !strings.Contains(instances, "class='table-wrap'") {
+		t.Errorf("instance page table is not wrapped: %s", instances)
+	}
+}
+
+func adminUsersPageForTest(t *testing.T) string {
+	t.Helper()
+	oldDB := db
+	t.Cleanup(func() { db = oldDB })
+	var err error
+	db, err = sqlOpenForTest(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Exec("INSERT INTO users (id, username, password_hash, role, disabled, created_at) VALUES (1, 'admin', ?, 'admin', 0, 'now')", hashPassword("admin"))
+	token := createSession(1)
+	req := httptest.NewRequest(http.MethodGet, "/admin/users", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
+	res := httptest.NewRecorder()
+	(&handler{}).handleAdminUsers(res, req)
+	return res.Body.String()
+}
+
+func adminInstancesPageForTest(t *testing.T) string {
+	t.Helper()
+	oldDB := db
+	t.Cleanup(func() { db = oldDB })
+	var err error
+	db, err = sqlOpenForTest(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Exec("INSERT INTO users (id, username, password_hash, role, disabled, created_at) VALUES (1, 'admin', ?, 'admin', 0, 'now')", hashPassword("admin"))
+	token := createSession(1)
+	req := httptest.NewRequest(http.MethodGet, "/admin/instances", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
+	res := httptest.NewRecorder()
+	(&handler{}).handleAdminInstances(res, req)
+	return res.Body.String()
+}
+
 func TestPageLayoutUsesColumnAndSingleLogout(t *testing.T) {
 	wrapped := pageWrap("content")
 	if !strings.Contains(wrapped, "flex-direction:column") || !strings.Contains(wrapped, "class='page-content'") {

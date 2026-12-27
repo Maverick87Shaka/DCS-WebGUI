@@ -463,13 +463,14 @@ const pageStyle = `
 *{box-sizing:border-box}
 body{font-family:'Segoe UI',system-ui,sans-serif;background:#15181c;color:#dfe3e8;
      margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:20px}
-.page-content{width:100%;max-width:920px;margin:0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1}
+.page-content{width:100%;max-width:920px;margin:0 auto;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;flex:1}
 .card{background:#1e2329;border:1px solid #2c333b;border-radius:10px;padding:32px;
-      width:100%;max-width:620px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+      width:100%;max-width:920px;min-width:0;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.login-card{max-width:560px;margin:0 auto}
 h1{font-size:1.2em;margin:0 0 4px;letter-spacing:1px;text-transform:uppercase;color:#c3c3c3}
 h2{font-size:1em;color:#8b95a1;font-weight:normal;margin:0 0 24px}
 label{display:block;font-size:.8em;color:#8b95a1;margin:14px 0 4px;text-transform:uppercase;letter-spacing:.5px}
-input,select{width:100%;padding:10px 12px;background:#14171b;border:1px solid #333b44;
+input,select{width:100%;min-width:0;padding:10px 12px;background:#14171b;border:1px solid #333b44;
       border-radius:6px;color:#e8ecf1;font-size:.95em}
 input:focus,select:focus{outline:none;border-color:#4a90d9}
 button{margin-top:20px;width:100%;padding:11px;background:#2e6da4;border:none;border-radius:6px;
@@ -482,13 +483,14 @@ button.small{width:auto;padding:6px 14px;font-size:.85em;margin:0}
       border-radius:6px;margin-bottom:18px;font-size:.9em}
 .ok{background:#1f3324;border:1px solid #2b6e3d;color:#9ae8aa;padding:10px 14px;
       border-radius:6px;margin-bottom:18px;font-size:.9em}
+.table-wrap{width:100%;overflow-x:auto}
 table{width:100%;border-collapse:collapse;margin-top:10px}
 th{font-size:.75em;text-transform:uppercase;color:#8b95a1;text-align:left;
    padding:8px 6px;border-bottom:1px solid #2c333b}
 td{padding:8px 6px;border-bottom:1px solid #232930;font-size:.9em}
-.row{display:flex;gap:10px}.row>*{flex:1}
-.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
-.navbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid #2c333b}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:180px}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap}
+.navbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid #2c333b;width:100%;max-width:920px}
 .navbar a,.navbar button.navlink{display:inline-block;padding:7px 12px;border-radius:6px;color:#9fb4c8;background:#252d36;text-decoration:none;font-size:.85em}
 .navbar a:hover,.navbar button.navlink:hover{background:#35424f;color:#e8ecf1}
 .navbar .spacer{flex:1}
@@ -633,7 +635,7 @@ func (h *handler) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func loginBody(message string) string {
-	return "<div class='card'><h1>DCS WebGUI Gateway</h1>" +
+	return "<div class='card login-card'><h1>DCS WebGUI Gateway</h1>" +
 		"<h2>Sign in to continue</h2>" + message +
 		"<form method='POST' action='/login'>" +
 		"<label>Username</label><input name='username' autofocus required autocomplete='username'>" +
@@ -805,10 +807,10 @@ func (h *handler) usersTable(current *User) string {
 
 func (h *handler) adminUsersPage(w http.ResponseWriter, u *User, message string) {
 	body := navigationBar(u, "users") + "<div class='card'><div class='topbar'><div><h1>DCS WebGUI Gateway</h1>" +
-		"<h2>User management</h2></div>" +
+		"<h2>User management</h2></div></div>" +
 		message +
-		"<table><tr><th>User</th><th>Role</th><th>State</th><th></th></tr>" +
-		h.usersTable(u) + "</table>" +
+		"<div class='table-wrap'><table><tr><th>User</th><th>Role</th><th>State</th><th></th></tr>" +
+		h.usersTable(u) + "</table></div>" +
 		"<h2 style='margin-top:28px'>Add user</h2>" +
 		"<form method='POST' action='/admin/users'><div class='row'>" +
 		"<div><label>Username</label><input name='username' required></div>" +
@@ -965,9 +967,9 @@ func (h *handler) instancesTable() string {
 
 func (h *handler) adminInstancesPage(w http.ResponseWriter, u *User, message string) {
 	body := navigationBar(u, "instances") + "<div class='card'><div class='topbar'><div><h1>DCS WebGUI Gateway</h1>" +
-		"<h2>DCS instances (webgui ports on this machine)</h2></div>" + message +
-		"<table><tr><th>Name</th><th>Address</th><th>Status</th><th></th></tr>" +
-		h.instancesTable() + "</table>" +
+		"<h2>DCS instances (webgui ports on this machine)</h2></div></div>" + message +
+		"<div class='table-wrap'><table><tr><th>Name</th><th>Address</th><th>Status</th><th></th></tr>" +
+		h.instancesTable() + "</table></div>" +
 		"<h2 style='margin-top:28px'>Add instance</h2>" +
 		"<form method='POST' action='/admin/instances'><div class='row'>" +
 		"<div><label>Name (shown in WebGUI)</label>" +
