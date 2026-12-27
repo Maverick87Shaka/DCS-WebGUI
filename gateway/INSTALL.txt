@@ -6,9 +6,25 @@ WHAT THIS DIRECTORY CONTAINS
   gateway.exe            The gateway (single binary, no dependencies)
   gateway-linux          The same gateway for Linux
   gateway-darwin-*       The same gateway for macOS (Intel / Apple Silicon)
-  webgui/                Static DCS WebGUI files (do not modify)
+  webgui/                Empty placeholder: copy your local DCS WebGUI files here
   nginx/nginx.conf       Reverse-proxy configuration for nginx
   README.md              Complete documentation
+
+--- COPY THE DCS WEBGUI FILES FIRST -----------------------------------
+
+  The webgui/ directory is intentionally empty. Static WebGUI files are
+  third-party Eagle Dynamics assets and are NOT included in this package.
+
+  On your DCS machine, locate the static files in your dedicated server
+  installation (commonly its WebGUI directory). Copy the CONTENTS of that
+  directory into this package's webgui/ directory next to gateway.exe.
+
+  Required files include index.html, js/app.js, styles.css, and the
+  relevant images/, fonts/, and lang/ assets from the SAME installation.
+
+  Do not download these files from an unknown source. You are responsible
+  for complying with Eagle Dynamics' license terms; the MIT license for
+  the gateway does not apply to those third-party assets.
 
 --- WINDOWS -----------------------------------------------------------
 

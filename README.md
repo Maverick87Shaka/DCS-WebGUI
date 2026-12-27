@@ -7,7 +7,9 @@
 
 ## Overview
 
-The [`WebGUI/`](WebGUI/) directory contains the static control panel for the **DCS World Dedicated Server** (missions, players, chat, log, start/stop/pause, and settings). It is a single-page application that can be opened locally, but it communicates with `DCS_server.exe` through **AES-128-CBC-encrypted** requests to `POST /encryptedRequest` (webgui port, default **8088**). The webgui built into `DCS_server.exe` **rejects requests that do not originate from localhost** (HTTP 422).
+The static control panel for the **DCS World Dedicated Server** (missions, players, chat, log, start/stop/pause, and settings) communicates with `DCS_server.exe` through **AES-128-CBC-encrypted** requests to `POST /encryptedRequest` (webgui port, default **8088**). The webgui built into `DCS_server.exe` **rejects requests that do not originate from localhost** (HTTP 422).
+
+The [`WebGUI/`](WebGUI/) and [`gateway/webgui/`](gateway/webgui/) directories are intentionally empty placeholders. Copy the static WebGUI files from your own DCS installation into them as described below; these third-party files are not included in this repository.
 
 The [`gateway/`](gateway/) directory solves this problem with a small program that runs **on the same machine as the DCS server** and acts as an authenticated bridge between the browser (LAN/WAN) and the server.
 
@@ -30,11 +32,11 @@ The gateway **never decrypts commands**: AES encryption remains end-to-end betwe
 - 🖥 **Multiple DCS instances on the same machine**: each server has a name, host, and webgui port configured from the administration page, with an instance picker when signing in
 - 🌐 **LAN/WAN exposure** through portable nginx (official zip, no installation), with a ready-to-use HTTPS block (self-signed certificate in two commands)
 - 📦 **No runtime dependencies**: the gateway is a **single binary** (Go, embedded SQLite, no runtime or DLLs) for Windows, Linux, and macOS
-- 🕶 **Original WebGUI left intact**: static files are not modified; the gateway serves them as provided
+- 🕶 **Original WebGUI files remain on your DCS installation**: copy them into the placeholder directories; the gateway normalizes only its served responses
 
 ## Quick installation (release package)
 
-1. Download the latest release: **[DCS-WebGUI-Gateway-v1.0.0-windows.zip](https://github.com/Maverick87Shaka/DCS-WebGUI/releases/latest)** and extract it (for example, to `C:\dcs-gateway`).
+1. Download the latest release: **[DCS-WebGUI-Gateway-v1.0.0-windows.zip](https://github.com/Maverick87Shaka/DCS-WebGUI/releases/latest)** and extract it (for example, to `C:\dcs-gateway`). Copy the static WebGUI files from your DCS installation into the release's empty `webgui/` directory, as described in [`gateway/README.md`](gateway/README.md#copy-the-webgui-files-from-your-dcs-installation).
 2. Download portable nginx: <https://nginx.org/download/nginx-1.31.11.zip>, extract it to `C:\nginx`, and **overwrite** `C:\nginx\conf\nginx.conf` with the release's `nginx\nginx.conf`. The file is commented: it identifies the settings you need to change (HTTP/HTTPS ports).
 3. Start the gateway: double-click `gateway.exe` (or run `gateway.exe` from a command prompt).
 4. Open `http://127.0.0.1:8770/admin/users` and **change the initial `admin / admin` password**.
@@ -59,11 +61,12 @@ Dependencies (`glebarez/go-sqlite`, a pure-Go driver, and `golang.org/x/crypto`)
 ## Repository layout
 
 ```
-├── WebGUI/                  original static panel (index.html, js/app.js, styles.css, ...)
+├── WebGUI/                  empty placeholder; copy your local DCS WebGUI files here
 ├── gateway/
 │   ├── main.go              gateway source (Go)
+│   ├── main_test.go         gateway regression tests
 │   ├── go.mod, go.sum       Go module metadata
-│   ├── webgui/              copy of the WebGUI served by the gateway
+│   ├── webgui/              empty placeholder for your local DCS WebGUI files
 │   ├── nginx/nginx.conf     commented reverse-proxy configuration (HTTP ready, optional HTTPS)
 │   └── README.md            complete gateway documentation
 ├── LICENSE                  MIT license
@@ -86,4 +89,4 @@ Dependencies (`glebarez/go-sqlite`, a pure-Go driver, and `golang.org/x/crypto`)
 
 ## License
 
-MIT — see [LICENSE](LICENSE). The original WebGUI is the work of Eagle Dynamics; static files in `WebGUI/` are distributed as provided.
+The gateway source is distributed under the MIT license in [LICENSE](LICENSE). The DCS WebGUI files are third-party Eagle Dynamics assets and are **not included** in this repository or its release package. You are responsible for obtaining them from your own licensed DCS installation and for complying with Eagle Dynamics' terms. The MIT license does not apply to those third-party files.

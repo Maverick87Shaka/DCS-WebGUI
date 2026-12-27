@@ -103,6 +103,19 @@ func TestGetJSONDataAcceptsBundledWebGUIURL(t *testing.T) {
 	}
 }
 
+func TestEmptyWebGUIDirectoryReturnsCopyInstructions(t *testing.T) {
+	h := &handler{}
+	res := httptest.NewRecorder()
+	h.serveStatic(res, httptest.NewRequest(http.MethodGet, "/webgui/index.html", nil))
+
+	if res.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want %d", res.Code, http.StatusNotFound)
+	}
+	if !strings.Contains(res.Body.String(), "put the WebGUI files in ./webgui") {
+		t.Errorf("response does not explain how to populate webgui/: %s", res.Body.String())
+	}
+}
+
 func TestMissingAssetsDoNotReturnHTML(t *testing.T) {
 	webgui := fstest.MapFS{"index.html": {Data: []byte("<!DOCTYPE html><html></html>")}}
 	h := &handler{webguiFS: fs.FS(webgui)}

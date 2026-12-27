@@ -14,7 +14,7 @@ browser (LAN/WAN) --HTTP/HTTPS--> nginx (reverse proxy, TLS)
 
 ## How it works
 
-- The official WebGUI (the `webgui/` directory, containing Eagle Dynamics static files) communicates with the DCS server through **AES-128-CBC** requests (`POST /encryptedRequest`). Encryption is end-to-end between the browser and `DCS_server.exe`: **the gateway never decrypts it**; it only performs an authenticated relay.
+- The official WebGUI communicates with the DCS server through **AES-128-CBC** requests (`POST /encryptedRequest`). Encryption is end-to-end between the browser and `DCS_server.exe`: **the gateway never decrypts it**; it only performs an authenticated relay. Copy the static files from your own DCS installation into `webgui/`; they are not included in this repository.
 - The webgui built into `DCS_server.exe` rejects requests that do not originate from localhost (HTTP 422). For this reason, the gateway **must run on the same machine as the DCS server** and forward requests to `127.0.0.1:<webgui_port>`.
 - Logins, sessions, and users are stored in **SQLite** (`gateway.db`, created on first startup). Passwords are hashed with PBKDF2-SHA256.
 - **DCS instances** (name + host + webgui port) are managed from the web configuration page. Add one entry for each DCS server. When multiple instances are configured, the sign-in page asks which server to control.
@@ -24,11 +24,19 @@ browser (LAN/WAN) --HTTP/HTTPS--> nginx (reverse proxy, TLS)
 - **No runtime to install**: the gateway is a **single Go binary** (`gateway.exe` for Windows, `gateway-linux` for Linux) with embedded SQLite (pure-Go driver, no CGO). Just copy and run it.
 - **Portable nginx** (zip from [nginx.org](https://nginx.org/download/) — extract and run on Windows without installation)
 
+## Copy the WebGUI files from your DCS installation
+
+The `webgui/` directory is intentionally empty in the repository and release package. The static WebGUI files are third-party Eagle Dynamics assets and are not redistributed here.
+
+On the machine where DCS is installed, locate the dedicated server's WebGUI static files (commonly in the dedicated server installation's `WebGUI` directory). Copy their contents into the gateway's `webgui/` directory next to the executable. The required entry point is `webgui/index.html`; its relative references also require `js/app.js`, `styles.css`, and the relevant `images/`, `fonts/`, and `lang/` assets from the same installation.
+
+Do not copy files from an unknown or unverified source, and do not upload your DCS installation or `gateway.db` to a public repository. You are responsible for complying with Eagle Dynamics' license terms; the gateway's MIT license does not apply to those third-party assets.
+
 ## Installation (5 minutes)
 
 1. Copy this `gateway/` directory wherever you prefer, on the DCS server machine. It should contain:
    - `gateway.exe` (Windows) or `gateway-linux` (Linux) — the binary; alternatively, build it from `main.go` with `go build -ldflags "-s -w"`
-   - `webgui/` — static WebGUI files (`index.html`, `js/`, `styles.css`, `images/`, `fonts/`, `lang/`), copied from the repository's `WebGUI/` directory and renamed `webgui`
+   - `webgui/` — populated with the static WebGUI files copied from your own DCS installation as described above
    - `nginx/nginx.conf`
 2. Download the nginx zip: <https://nginx.org/download/nginx-1.31.11.zip> and extract it (for example, to `C:\nginx`).
 3. Copy `gateway\nginx\nginx.conf` **over** `C:\nginx\conf\nginx.conf` (the file is commented and identifies the only two settings you need to change: HTTP/HTTPS ports).
@@ -74,6 +82,7 @@ Everything can be managed from `/admin/users` (creation, disable/enable, passwor
 - For WAN access, use HTTPS and/or restrict allowed IP addresses in `nginx.conf` (`allow`/`deny`).
 - DCS command encryption uses a public key embedded in the WebGUI itself: it is not a secret. This simply clarifies that the gateway does not touch the payloads. The actual security boundary is the gateway login.
 - `gateway.db` contains users and sessions: do not share it; back it up if needed.
+- The WebGUI files are not included in this repository or release. Copy them only from your own licensed DCS installation and follow Eagle Dynamics' redistribution terms.
 
 ## Building (for custom builds)
 
