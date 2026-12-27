@@ -1025,8 +1025,12 @@ func mimeByExt(ext string) string {
 func (h *handler) resolveInstance(r *http.Request) *Instance {
 	instances := listInstances()
 	if c, err := r.Cookie(instanceCookie); err == nil {
+		name, decodeErr := url.QueryUnescape(c.Value)
+		if decodeErr != nil {
+			name = c.Value
+		}
 		for i := range instances {
-			if instances[i].Name == c.Value {
+			if instances[i].Name == name {
 				return &instances[i]
 			}
 		}

@@ -103,6 +103,31 @@ func TestGetJSONDataAcceptsBundledWebGUIURL(t *testing.T) {
 	}
 }
 
+func TestResolveInstanceDecodesCookieName(t *testing.T) {
+	oldDB := db
+	t.Cleanup(func() { db = oldDB })
+
+	var err error
+	db, err = sqlOpenForTest(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := addInstance("Test server", "127.0.0.1", 8088); err != nil {
+		t.Fatal(err)
+	}
+	if err := addInstance("Other server", "127.0.0.1", 8089); err != nil {
+		t.Fatal(err)
+	}
+
+	h := &handler{}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(&http.Cookie{Name: instanceCookie, Value: "Test%20server"})
+	instance := h.resolveInstance(req)
+	if instance == nil || instance.Name != "Test server" {
+		t.Fatalf("resolved instance = %+v, want Test server", instance)
+	}
+}
+
 func TestEmptyWebGUIDirectoryReturnsCopyInstructions(t *testing.T) {
 	h := &handler{}
 	res := httptest.NewRecorder()
