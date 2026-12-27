@@ -288,8 +288,10 @@ func probeInstance(host string, port int) bool {
 
 func relayToDCS(inst Instance, method, path, contentType string, body []byte) (int, string, []byte) {
 	target := fmt.Sprintf("http://%s:%d%s", inst.Host, inst.Port, path)
+	log.Printf("[gateway] relay %s to instance %q at %s (path %s)", method, inst.Name, net.JoinHostPort(inst.Host, strconv.Itoa(inst.Port)), path)
 	req, err := http.NewRequest(method, target, bytes.NewReader(body))
 	if err != nil {
+		log.Printf("[gateway] relay request creation failed for instance %q: %v", inst.Name, err)
 		return 502, "application/json", []byte(`{"error":"relay_error"}`)
 	}
 	if contentType != "" {
@@ -299,9 +301,11 @@ func relayToDCS(inst Instance, method, path, contentType string, body []byte) (i
 	client := &http.Client{Timeout: 60 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
+		log.Printf("[gateway] relay failed for instance %q at %s: %v", inst.Name, net.JoinHostPort(inst.Host, strconv.Itoa(inst.Port)), err)
 		return 502, "application/json",
 			[]byte(fmt.Sprintf(`{"error":"relay_error","detail":%q}`, err.Error()))
 	}
+	log.Printf("[gateway] relay response for instance %q: HTTP %d", inst.Name, resp.StatusCode)
 	defer resp.Body.Close()
 	payload, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	ct := resp.Header.Get("Content-Type")
@@ -1031,13 +1035,17 @@ func (h *handler) resolveInstance(r *http.Request) *Instance {
 		}
 		for i := range instances {
 			if instances[i].Name == name {
+				log.Printf("[gateway] selected instance %q at %s", instances[i].Name, net.JoinHostPort(instances[i].Host, strconv.Itoa(instances[i].Port)))
 				return &instances[i]
 			}
 		}
+		log.Printf("[gateway] instance selection failed: cookie %q did not match any configured instance", name)
 	}
 	if len(instances) == 1 {
+		log.Printf("[gateway] selected sole instance %q at %s", instances[0].Name, net.JoinHostPort(instances[0].Host, strconv.Itoa(instances[0].Port)))
 		return &instances[0]
 	}
+	log.Printf("[gateway] no instance selected; %d instances configured", len(instances))
 	return nil
 }
 
