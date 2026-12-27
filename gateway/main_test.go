@@ -167,6 +167,54 @@ func TestResolveInstanceDecodesCookieName(t *testing.T) {
 	}
 }
 
+func TestSetupRedirectsForEmptyInstanceDatabase(t *testing.T) {
+	oldDB := db
+	t.Cleanup(func() { db = oldDB })
+	var err error
+	db, err = sqlOpenForTest(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Exec("INSERT INTO users (id, username, password_hash, role, disabled, created_at) VALUES (1, 'admin', ?, 'admin', 0, 'now')", hashPassword("admin"))
+	h := &handler{}
+
+	if got := h.setupRedirect(&User{ID: 1, Username: "admin", Role: "admin"}); got != "/admin/users" {
+		t.Errorf("default admin destination = %q, want /admin/users", got)
+	}
+	db.Exec("UPDATE users SET password_hash=? WHERE id=1", hashPassword("changed"))
+	if got := h.setupRedirect(&User{ID: 1, Username: "admin", Role: "admin"}); got != "/admin/instances" {
+		t.Errorf("changed admin destination = %q, want /admin/instances", got)
+	}
+	if err := addInstance("Test server", "127.0.0.1", 8088); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.postLoginDestination(&User{ID: 1, Username: "admin", Role: "admin"}); got != "/encryptedRequest" {
+		t.Errorf("destination with one instance = %q, want /encryptedRequest", got)
+	}
+}
+
+func TestPasswordChangeRedirectsToInstanceSetup(t *testing.T) {
+	oldDB := db
+	t.Cleanup(func() { db = oldDB })
+	var err error
+	db, err = sqlOpenForTest(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Exec("INSERT INTO users (id, username, password_hash, role, disabled, created_at) VALUES (1, 'admin', ?, 'admin', 0, 'now')", hashPassword("admin"))
+	token := createSession(1)
+	h := &handler{}
+	req := httptest.NewRequest(http.MethodPost, "/admin/password", strings.NewReader("current=admin&new=changed"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
+	res := httptest.NewRecorder()
+	h.handleAdminChangePassword(res, req)
+
+	if res.Code != http.StatusSeeOther || res.Header().Get("Location") != "/admin/instances" {
+		t.Fatalf("status=%d location=%q, want redirect to /admin/instances", res.Code, res.Header().Get("Location"))
+	}
+}
+
 func TestEmptyWebGUIDirectoryReturnsCopyInstructions(t *testing.T) {
 	h := &handler{}
 	res := httptest.NewRecorder()

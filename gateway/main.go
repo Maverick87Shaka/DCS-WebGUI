@@ -569,17 +569,51 @@ func (h *handler) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := createSession(u.ID)
-	redirect(w, "/encryptedRequest",
+	redirect(w, h.postLoginDestination(u),
 		"Set-Cookie", fmt.Sprintf("%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=%d",
 			sessionCookie, token, int(sessionTTL.Seconds())))
 }
 
-func (h *handler) redirectAfterLogin(w http.ResponseWriter, r *http.Request) {
+// setupRedirect returns the first configuration page for an administrator when
+// no DCS instances exist. Other roles remain on the home page, which explains
+// that an administrator must configure an instance.
+func (h *handler) setupRedirect(u *User) string {
+	if u == nil {
+		return "/login"
+	}
+	if len(listInstances()) > 0 {
+		return ""
+	}
+	if u.Role != "admin" {
+		return "/"
+	}
+	dbMu.Lock()
+	var stored string
+	err := db.QueryRow("SELECT password_hash FROM users WHERE id=?", u.ID).Scan(&stored)
+	dbMu.Unlock()
+	if err == nil && verifyPassword("admin", stored) {
+		return "/admin/users"
+	}
+	return "/admin/instances"
+}
+
+func (h *handler) postLoginDestination(u *User) string {
+	if destination := h.setupRedirect(u); destination != "" {
+		return destination
+	}
 	if len(listInstances()) > 1 {
-		redirect(w, "/")
+		return "/"
+	}
+	return "/encryptedRequest"
+}
+
+func (h *handler) redirectAfterLogin(w http.ResponseWriter, r *http.Request) {
+	u := currentUser(r)
+	if u == nil {
+		redirect(w, "/login")
 		return
 	}
-	redirect(w, "/encryptedRequest")
+	redirect(w, h.postLoginDestination(u))
 }
 
 func (h *handler) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -598,7 +632,11 @@ func (h *handler) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	instances := listInstances()
-	if len(instances) <= 1 {
+	if len(instances) == 0 {
+		redirect(w, h.setupRedirect(u))
+		return
+	}
+	if len(instances) == 1 {
 		redirect(w, "/encryptedRequest")
 		return
 	}
@@ -811,6 +849,10 @@ func (h *handler) handleAdminChangePassword(w http.ResponseWriter, r *http.Reque
 	dbMu.Lock()
 	db.Exec("UPDATE users SET password_hash=? WHERE id=?", hashPassword(newPass), u.ID)
 	dbMu.Unlock()
+	if destination := h.setupRedirect(u); destination != "" {
+		redirect(w, destination)
+		return
+	}
 	h.adminUsersPage(w, u, "<div class='ok'>Password changed.</div>")
 }
 
