@@ -69,6 +69,45 @@ func TestNormalizeWebGUIIncludesGatewayCredentials(t *testing.T) {
 	}
 }
 
+func TestGetJSONDataAcceptsAmpersandPath(t *testing.T) {
+	oldDB := db
+	t.Cleanup(func() { db = oldDB })
+	var err error
+	db, err = sqlOpenForTest(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := addInstance("Test server", "127.0.0.1", 8088); err != nil {
+		t.Fatal(err)
+	}
+	db.Exec("INSERT INTO users (id, username, password_hash, role, disabled, created_at) VALUES (1, 'test', 'unused', 'admin', 0, 'now')")
+	token := createSession(1)
+	h := &handler{}
+	req := httptest.NewRequest(http.MethodGet, "/encryptedRequest&ACTION=GetJSONData", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
+	res := httptest.NewRecorder()
+	h.get(res, req)
+	if res.Code != http.StatusOK || res.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("status=%d type=%q body=%s", res.Code, res.Header().Get("Content-Type"), res.Body.String())
+	}
+}
+
+func TestServeStaticServesEncryptedRequestI18nFiles(t *testing.T) {
+	webgui := fstest.MapFS{
+		"i18n/en/translation.json": {Data: []byte(`{"server":{"name":"Server"}}`)},
+	}
+	h := &handler{webguiFS: webgui}
+	req := httptest.NewRequest(http.MethodGet, "/encryptedRequest/i18n/en/translation.json", nil)
+	res := httptest.NewRecorder()
+	h.get(res, req)
+	if res.Code != http.StatusOK || res.Header().Get("Content-Type") != "application/json; charset=utf-8" {
+		t.Fatalf("status=%d type=%q body=%s", res.Code, res.Header().Get("Content-Type"), res.Body.String())
+	}
+	if !strings.Contains(res.Body.String(), `"server"`) {
+		t.Errorf("unexpected i18n response: %s", res.Body.String())
+	}
+}
+
 func TestGetJSONDataAcceptsBundledWebGUIURL(t *testing.T) {
 	oldDB := db
 	t.Cleanup(func() { db = oldDB })

@@ -475,6 +475,15 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) get(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/encryptedRequest&ACTION=GetJSONData" || r.URL.Path == "/webgui/index.html&ACTION=GetJSONData" {
+		h.handleGetJSONData(w, r)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/encryptedRequest/i18n/") {
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/encryptedRequest")
+		h.serveStatic(w, r)
+		return
+	}
 	if r.URL.Query().Get("ACTION") == "GetJSONData" &&
 		(r.URL.Path == "/encryptedRequest" || r.URL.Path == "/webgui/index.html") {
 		h.handleGetJSONData(w, r)
