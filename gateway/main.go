@@ -462,7 +462,8 @@ const pageStyle = `
 :root{color-scheme:dark}
 *{box-sizing:border-box}
 body{font-family:'Segoe UI',system-ui,sans-serif;background:#15181c;color:#dfe3e8;
-     margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+     margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:20px}
+.page-content{width:100%;max-width:920px;margin:0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1}
 .card{background:#1e2329;border:1px solid #2c333b;border-radius:10px;padding:32px;
       width:100%;max-width:620px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 h1{font-size:1.2em;margin:0 0 4px;letter-spacing:1px;text-transform:uppercase;color:#c3c3c3}
@@ -501,7 +502,7 @@ func pageWrap(body string) string {
 	return "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>" +
 		"<meta name='viewport' content='width=device-width,initial-scale=1'>" +
 		"<title>DCS WebGUI Gateway</title><style>" + pageStyle +
-		"</style></head><body>" + body + "</body></html>"
+		"</style></head><body><main class='page-content'>" + body + "</main></body></html>"
 }
 
 func renderPage(w http.ResponseWriter, body string) {
@@ -822,7 +823,7 @@ func (h *handler) adminUsersPage(w http.ResponseWriter, u *User, message string)
 		"<div><label>Current password</label><input name='current' type='password' required></div>" +
 		"<div><label>New password</label><input name='new' type='password' required minlength='6'></div>" +
 		"</div><button type='submit'>Change password</button></form>" +
-		logoutForm(u.Username) + "</div>"
+		"</div>"
 	renderPage(w, body)
 }
 
@@ -980,7 +981,7 @@ func (h *handler) adminInstancesPage(w http.ResponseWriter, u *User, message str
 		"The port is the <b>webgui_port</b> of the DCS dedicated server (default 8088, " +
 		"configured in autoexec.cfg). Add one instance per DCS server: with several " +
 		"instances the WebGUI asks which one to control.</p>" +
-		logoutForm(u.Username) + "</div>"
+		"</div>"
 	renderPage(w, body)
 }
 

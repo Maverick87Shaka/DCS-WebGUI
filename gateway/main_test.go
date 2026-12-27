@@ -253,6 +253,17 @@ func TestSharedNavigationAndStartWebGUI(t *testing.T) {
 	}
 }
 
+func TestPageLayoutUsesColumnAndSingleLogout(t *testing.T) {
+	wrapped := pageWrap("content")
+	if !strings.Contains(wrapped, "flex-direction:column") || !strings.Contains(wrapped, "class='page-content'") {
+		t.Errorf("page wrapper does not use a column layout: %s", wrapped)
+	}
+	bar := navigationBar(&User{Username: "admin", Role: "admin"}, "users")
+	if strings.Count(bar, "action='/logout'") != 1 {
+		t.Errorf("navigation bar should contain one logout form: %s", bar)
+	}
+}
+
 func TestGatewayLogLevelsAndConfig(t *testing.T) {
 	oldLevel := currentLogLevel
 	t.Cleanup(func() { currentLogLevel = oldLevel })
